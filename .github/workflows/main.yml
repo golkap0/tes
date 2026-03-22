@@ -6,26 +6,23 @@ on:
 jobs:
   linux-vnc:
     runs-on: ubuntu-latest
-    timeout-minutes: 3600
+    # Catatan: Maksimal timeout untuk GitHub Runner gratis adalah 360 menit (6 jam)
+    timeout-minutes: 360
 
     steps:
       - name: Update & Install XFCE4 & VNC
         run: |
           sudo apt update
-          # Install Desktop XFCE4 dan VNC Server (TigerVNC)
           sudo apt install -y xfce4 xfce4-goodies tightvncserver
 
       - name: Setup VNC Password
         run: |
-          # Membuat folder konfigurasi vnc
           mkdir -p ~/.vnc
-          # Mengatur password "parabola"
           echo "parabola" | vncpasswd -f > ~/.vnc/passwd
           chmod 600 ~/.vnc/passwd
 
       - name: Configure VNC Startup
         run: |
-          # Mengatur agar VNC menjalankan XFCE saat mulai
           cat <<EOF > ~/.vnc/xstartup
           #!/bin/bash
           xrdb \$HOME/.Xresources
@@ -39,15 +36,15 @@ jobs:
 
       - name: Connect to Tailscale
         run: |
-          # Menghubungkan ke Tailscale menggunakan Secret
-          sudo tailscale up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=gh-linux-$env:GITHUB_RUN_ID
+          # Gunakan ${{ github.run_id }} untuk mendapatkan ID unik workflow
+          sudo tailscale up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=gh-linux-${{ github.run_id }}
 
       - name: Start VNC Server
         run: |
-          # Menjalankan VNC di display :1 (Port 5901)
           USER=runner vncserver :1 -geometry 1280x720 -depth 24
           
-          # Mendapatkan IP Tailscale
+          # Menunggu sebentar agar interface tailscale siap
+          sleep 5
           TS_IP=$(tailscale ip -4)
           echo "==============================="
           echo "VNC SERVER AKTIF"
@@ -57,5 +54,6 @@ jobs:
 
       - name: Keep Alive
         run: |
-          # Menjaga agar workflow tidak selesai (tetap nyala)
+          echo "Workflow ini akan berjalan selama 6 jam atau sampai dibatalkan."
+          # Loop untuk menjaga agar job tidak exit
           while true; do sleep 300; done
