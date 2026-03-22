@@ -1,0 +1,61 @@
+name: VNC-XFCE4-Tailscale
+
+on:
+  workflow_dispatch:
+
+jobs:
+  linux-vnc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3600
+
+    steps:
+      - name: Update & Install XFCE4 & VNC
+        run: |
+          sudo apt update
+          # Install Desktop XFCE4 dan VNC Server (TigerVNC)
+          sudo apt install -y xfce4 xfce4-goodies tightvncserver
+
+      - name: Setup VNC Password
+        run: |
+          # Membuat folder konfigurasi vnc
+          mkdir -p ~/.vnc
+          # Mengatur password "parabola"
+          echo "parabola" | vncpasswd -f > ~/.vnc/passwd
+          chmod 600 ~/.vnc/passwd
+
+      - name: Configure VNC Startup
+        run: |
+          # Mengatur agar VNC menjalankan XFCE saat mulai
+          cat <<EOF > ~/.vnc/xstartup
+          #!/bin/bash
+          xrdb \$HOME/.Xresources
+          startxfce4 &
+          EOF
+          chmod +x ~/.vnc/xstartup
+
+      - name: Install Tailscale
+        run: |
+          curl -fsSL https://tailscale.com/install.sh | sh
+
+      - name: Connect to Tailscale
+        run: |
+          # Menghubungkan ke Tailscale menggunakan Secret
+          sudo tailscale up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=gh-linux-$env:GITHUB_RUN_ID
+
+      - name: Start VNC Server
+        run: |
+          # Menjalankan VNC di display :1 (Port 5901)
+          USER=runner vncserver :1 -geometry 1280x720 -depth 24
+          
+          # Mendapatkan IP Tailscale
+          TS_IP=$(tailscale ip -4)
+          echo "==============================="
+          echo "VNC SERVER AKTIF"
+          echo "IP Address : $TS_IP:1"
+          echo "Password   : parabola"
+          echo "==============================="
+
+      - name: Keep Alive
+        run: |
+          # Menjaga agar workflow tidak selesai (tetap nyala)
+          while true; do sleep 300; done
